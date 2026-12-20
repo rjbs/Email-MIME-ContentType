@@ -257,7 +257,13 @@ sub _build_attributes {
       my $needs_quote;
       unless (defined $extended_value_charset) {
         $needs_quote = 1 if grep { $_ =~ $re_nontoken_char or $_ =~ /'/ } @continuous_value;
-        $extended_value_charset = 'US-ASCII' if $needs_quote and grep /$re_invalid_for_quoted_value/, @continuous_value;
+
+        # A value that can't go in a quoted string is percent-encoded as an
+        # RFC 2231 extended value instead, which is never quoted.
+        if ($needs_quote and grep /$re_invalid_for_quoted_value/, @continuous_value) {
+          $extended_value_charset = 'US-ASCII';
+          $needs_quote = 0;
+        }
       }
 
       my $add_param_len = 4; # for '; *='
