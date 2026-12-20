@@ -15,6 +15,10 @@ Revision history for Perl extension Email::MIME::ContentType
           value, because it contains a character like DEL, is no longer
           wrongly quoted, and no longer croaks when long (thanks, Man Min
           Yan)
+        - the documentation of build_content_type said to set $STRICT to turn
+          off the pre-RFC 2231 form of parameters, but $STRICT was replaced by
+          $PRE_2231_FORM in 1.027; it now says to set $PRE_2231_FORM to false
+          (setting $STRICT has done nothing since 1.027)
 
 1.028     2023-01-08 19:26:20-05:00 America/New_York
         - update author info
