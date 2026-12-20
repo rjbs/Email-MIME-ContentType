@@ -498,7 +498,7 @@ For compatibility reasons with clients which do not support RFC 2231, output
 string contains also truncated ASCII version of any too long or non-ASCII
 attribute.  Encoding to ASCII is done via Text::Unidecode module.  This
 behavior can cause confusion by 2231-compatible MIME implementations, and can
-be disabled by setting C<$Email::MIME::ContentType::STRICT> to true.
+be disabled by setting C<$Email::MIME::ContentType::PRE_2231_FORM> to false.
 
 =func build_content_disposition
 
