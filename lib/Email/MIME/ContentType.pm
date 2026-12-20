@@ -345,6 +345,11 @@ sub _process_rfc2231 {
   my %cont;
   my %encoded;
 
+  # As with a repeated parameter, readers differ on which of a plain and an
+  # RFC 2231 boundary to use, so we warn.  (CVE-2026-120618)
+  carp "Both plain and RFC 2231 'boundary' parameters; using the RFC 2231 one"
+    if exists $attribs->{boundary} and grep { /\Aboundary\*/ } keys %$attribs;
+
   foreach (keys %{$attribs}) {
     next unless $_ =~ m/^(.*)\*([0-9]+)\*?$/;
     my ($attr, $sec) = ($1, $2);
@@ -430,6 +435,14 @@ sub _parse_attributes {
 
     _skip_comments();
     my $value = _extract_attribute_value();
+
+    # Readers differ on which of two boundary parameters to use: we use the
+    # last, and some others use the first, so they split the message into
+    # different parts.  Until we decide what to do about that, we warn.
+    # (CVE-2026-120618)
+    carp "Duplicate '$attribute' parameter; using the last one"
+      if exists $attribs->{$attribute} and $attribute =~ /\Aboundary(?:\*|\z)/;
+
     $attribs->{$attribute} = $value;
     _skip_comments();
   }
