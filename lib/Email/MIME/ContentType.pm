@@ -374,20 +374,27 @@ sub _process_rfc2231 {
   return $attribs;
 }
 
+# _parse_attributes, _extract_attribute_value, and _skip_comments walk along
+# $_ with \G and pos, rather than removing what they've parsed from the front
+# of $_ with s/^...//.  A successful match keeps a copy-on-write snapshot of
+# the string it matched, so removing text from the front of the string then
+# copies the whole rest of it.  Doing that once per parameter took time
+# quadratic in the number of parameters.  (CVE-2026-120617)
 sub _parse_attributes {
   local $_ = shift;
   substr($_, 0, 0, '; ') if length $_ and $_ !~ /^;/;
+  pos($_) = 0;
   my $attribs = {};
 
-  while (length $_) {
-    s/^;// or $STRICT_PARAMS and do {
-      carp "Missing semicolon before parameter '$_'";
+  while (pos($_) < length $_) {
+    /\G;/gc or $STRICT_PARAMS and do {
+      carp "Missing semicolon before parameter '" . substr($_, pos) . "'";
       return $attribs;
     };
 
-    _clean_comments($_);
+    _skip_comments();
 
-    unless (length $_) {
+    unless (pos($_) < length $_) {
       # Some mail software generates a Content-Type like this:
       # "Content-Type: text/plain;"
       # RFC 1521 section 3 says a parameter must exist if there is a
@@ -397,71 +404,87 @@ sub _parse_attributes {
     }
 
     my $attribute;
-    if (s/^($re_token)=//) {
+    if (/\G($re_token)=/gc) {
       $attribute = lc $1;
     } else {
       if ($STRICT_PARAMS) {
-        carp "Illegal parameter '$_'";
+        carp "Illegal parameter '" . substr($_, pos) . "'";
         return $attribs;
       }
-      if (s/^($re_token_non_strict)=//) {
+      if (/\G($re_token_non_strict)=/gc) {
         $attribute = lc $1;
       } else {
-        unless (s/^([^;=\s]+)\s*=//) {
-          carp "Cannot parse parameter '$_'";
+        unless (/\G([^;=\s]+)\s*=/gc) {
+          carp "Cannot parse parameter '" . substr($_, pos) . "'";
           return $attribs;
         }
         $attribute = lc $1;
       }
     }
 
-    _clean_comments($_);
+    _skip_comments();
     my $value = _extract_attribute_value();
     $attribs->{$attribute} = $value;
-    _clean_comments($_);
+    _skip_comments();
   }
 
   return $attribs;
 }
 
-sub _extract_attribute_value { # EXPECTS AND MODIFIES $_
+sub _extract_attribute_value { # EXPECTS $_ AND MOVES pos($_)
   my $value;
-  while (length $_) {
-    if (s/^($re_token)//) {
+  while (pos($_) < length $_) {
+    if (/\G($re_token)/gc) {
       $value .= $1;
-    } elsif (s/^$re_quoted_string//) {
+    } elsif (/\G$re_quoted_string/gc) {
       my $sub = $1;
       $sub =~ s/\\(.)/$1/g;
       $value .= $sub;
     } elsif ($STRICT_PARAMS) {
-      my $char = substr $_, 0, 1;
+      my $char = substr $_, pos, 1;
       carp "Unquoted '$char' not allowed";
       return;
-    } elsif (s/^($re_token_non_strict)//) {
+    } elsif (/\G($re_token_non_strict)/gc) {
       $value .= $1;
-    } elsif (s/^$re_quoted_string_non_strict//) {
+    } elsif (/\G$re_quoted_string_non_strict/gc) {
       my $sub = $1;
       $sub =~ s/\\(.)/$1/g;
       $value .= $sub;
     }
 
-    my $erased = _clean_comments($_);
-    last if !length $_ or /^;/;
+    my $erased = _skip_comments();
+    last if pos($_) >= length $_ or substr($_, pos, 1) eq ';';
     if ($STRICT_PARAMS) {
-      my $char = substr $_, 0, 1;
+      my $char = substr $_, pos, 1;
       carp "Extra '$char' found after parameter";
       return;
     }
 
     if ($erased) {
       # Sometimes semicolon is missing, so check for = char
-      last if m/^$re_token_non_strict=/;
+      last if /\G(?=$re_token_non_strict=)/gc;
       $value .= ' ';
     }
 
-    $value .= substr $_, 0, 1, '';
+    $value .= substr $_, pos, 1;
+    pos($_) = pos($_) + 1;
   }
   return $value;
+}
+
+# This is _clean_comments, but for use on $_ at pos($_).
+sub _skip_comments { # EXPECTS $_ AND MOVES pos($_)
+  my $ret = /\G\s+/gc;
+  while (/\G\(/gc) {
+    my $level = 1;
+    while ($level and /\G(?:[^()\\]+|\\.?|([()]))/gcs) {
+      next unless defined $1;
+      $level += $1 eq '(' ? 1 : -1;
+    }
+    carp "Unbalanced comment" if $level != 0 and $STRICT_PARAMS;
+    $ret = 1 if /\G\s+/gc;
+  }
+  return $ret;
 }
 
 1;

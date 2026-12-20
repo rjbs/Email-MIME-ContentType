@@ -64,4 +64,18 @@ subtest "CVE-2026-120614: checking for token characters is linear" => sub {
   );
 };
 
+subtest "CVE-2026-120617: parsing parameters is linear in their number" => sub {
+  runs_in_linear_time(
+    sub { parse_content_type("text/plain" . join "", map {; ";\n a$_=b" } 1 .. $_[0]) },
+    40_000,
+    "many parameters in a Content-Type",
+  );
+
+  runs_in_linear_time(
+    sub { parse_content_disposition("inline" . join "", map {; "; a$_=b" } 1 .. $_[0]) },
+    40_000,
+    "many parameters in a Content-Disposition",
+  );
+};
+
 done_testing;
