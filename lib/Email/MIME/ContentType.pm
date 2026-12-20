@@ -77,6 +77,12 @@ our $STRICT_PARAMS = 1;
 my $ct_default = 'text/plain; charset=us-ascii';
 
 my $re_token = qr/[\x21\x23-\x27\x2A\x2B\x2D\x2E\x30-\x39\x41-\x5A\x5E-\x7E]+/; # US-ASCII except SPACE, CTLs and tspecials ()<>@,;:\\"/[]?=
+
+# To check whether a whole string is made of token characters, we look for a
+# character that isn't one.  Checking with /^(?:$re_token)*$/ backtracks
+# quadratically on a long string with a non-token character at its end, and
+# its $ allowed a trailing newline.  (CVE-2026-120614)
+my $re_nontoken_char = qr/[^\x21\x23-\x27\x2A\x2B\x2D\x2E\x30-\x39\x41-\x5A\x5E-\x7E]/;
 my $re_token_non_strict = qr/([\x00-\x08\x0B\x0C\x0E-\x1F\x7E-\xFF]+|$re_token)/; # allow CTLs and above ASCII
 
 my $re_qtext = qr/[\x01-\x08\x0B\x0C\x0E-\x1F\x21\x23-\x5B\x5D-\x7E\x7F]/; # US-ASCII except CR, LF, white space, backslash and quote
@@ -177,8 +183,8 @@ sub build_content_type {
   croak 'Missing Content-Type \'type\' parameter' unless exists $ct->{type};
   croak 'Missing Content-Type \'subtype\' parameter' unless exists $ct->{subtype};
 
-  croak 'Invalid Content-Type \'type\' parameter' if $ct->{type} !~ /^(?:$re_token)*$/;
-  croak 'Invalid Content-Type \'subtype\' parameter' if $ct->{subtype} !~ /^(?:$re_token)*$/;
+  croak 'Invalid Content-Type \'type\' parameter' if $ct->{type} =~ $re_nontoken_char;
+  croak 'Invalid Content-Type \'subtype\' parameter' if $ct->{subtype} =~ $re_nontoken_char;
 
   croak 'Too long Content-Type \'type\' and \'subtype\' parameters' if length($ct->{type}) + length($ct->{subtype}) > 76;
 
@@ -196,7 +202,7 @@ sub build_content_disposition {
 
   croak 'Missing Content-Type \'type\' parameter' unless exists $cd->{type};
 
-  croak 'Invalid Content-Type \'type\' parameter' if $cd->{type} !~ /^(?:$re_token)*$/;
+  croak 'Invalid Content-Type \'type\' parameter' if $cd->{type} =~ $re_nontoken_char;
 
   croak 'Too long Content-Type \'type\' parameter' if length($cd->{type}) > 77;
 
@@ -230,7 +236,7 @@ sub _build_attributes {
       $extended_value_charset = 'UTF-8';
     }
 
-    if ($ascii_value !~ /^(?:$re_token)*$/ or $ascii_value =~ /'/) {
+    if ($ascii_value =~ $re_nontoken_char or $ascii_value =~ /'/) {
       if ($ascii_value =~ /$re_invalid_for_quoted_value/) {
         @continuous_value = split //, $value unless @continuous_value;
         $ascii_value =~ s/[\n\r]/ /g;
@@ -250,7 +256,7 @@ sub _build_attributes {
     if (@continuous_value) {
       my $needs_quote;
       unless (defined $extended_value_charset) {
-        $needs_quote = 1 if grep { $_ !~ /^(?:$re_token)*$/ or $_ =~ /'/ } @continuous_value;
+        $needs_quote = 1 if grep { $_ =~ $re_nontoken_char or $_ =~ /'/ } @continuous_value;
         $extended_value_charset = 'US-ASCII' if $needs_quote and grep /$re_invalid_for_quoted_value/, @continuous_value;
       }
 
