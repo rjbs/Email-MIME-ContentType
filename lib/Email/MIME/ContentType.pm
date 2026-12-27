@@ -384,6 +384,7 @@ sub _parse_attributes {
   substr($_, 0, 0, '; ') if length $_ and $_ !~ /^;/;
   pos($_) = 0;
   my $attribs = {};
+  my $no_quoted_string_before = 0;
 
   while (pos($_) < length $_) {
     /\G;/gc or $STRICT_PARAMS and do {
@@ -422,7 +423,7 @@ sub _parse_attributes {
     }
 
     _skip_comments();
-    my $value = _extract_attribute_value();
+    my $value = _extract_attribute_value(\$no_quoted_string_before);
 
     # Readers differ on which of two boundary parameters to use: we use the
     # last, and some others use the first, so they split the message into
@@ -438,12 +439,21 @@ sub _parse_attributes {
   return $attribs;
 }
 
+# In non-strict mode, a '"' that doesn't start a valid quoted string is taken
+# as a plain character, and the next '"' is tried.  Each try can scan to the
+# end of the header, so trying at every '"' would take time quadratic in the
+# length of a value like '"\"\"\...'.  But a backslash pairs with the
+# character after it wherever a scan starts, so if no quoted string starts at
+# one '"', none starts at any '"' before the point where that scan stopped.
+# $$no_quoted_string_before holds that point, for the rest of the header.
 sub _extract_attribute_value { # EXPECTS $_ AND MOVES pos($_)
+  my ($no_quoted_string_before) = @_;
   my $value;
   while (pos($_) < length $_) {
+    my $may_quote = pos($_) >= $$no_quoted_string_before;
     if (/\G($re_token)/gc) {
       $value .= $1;
-    } elsif (/\G$re_quoted_string/gc) {
+    } elsif ($may_quote and /\G$re_quoted_string/gc) {
       my $sub = $1;
       $sub =~ s/\\(.)/$1/g;
       $value .= $sub;
@@ -453,10 +463,17 @@ sub _extract_attribute_value { # EXPECTS $_ AND MOVES pos($_)
       return;
     } elsif (/\G($re_token_non_strict)/gc) {
       $value .= $1;
-    } elsif (/\G$re_quoted_string_non_strict/gc) {
+    } elsif ($may_quote and /\G$re_quoted_string_non_strict/gc) {
       my $sub = $1;
       $sub =~ s/\\(.)/$1/g;
       $value .= $sub;
+    } elsif ($may_quote and substr($_, pos, 1) eq '"') {
+      # This scan matches what $re_quoted_string_non_strict allows inside the
+      # quotes, without backtracking, and stops where that regex failed.
+      my $start = pos($_);
+      /\G"(?:[\x01-\x09\x0B\x0C\x0E-\x21\x23-\x5B\x5D-\xFF]|\\[\x00-\xFF])*/gc;
+      $$no_quoted_string_before = pos($_);
+      pos($_) = $start;
     }
 
     my $erased = _skip_comments();

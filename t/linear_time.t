@@ -84,4 +84,21 @@ subtest "removing comments is linear in their number" => sub {
   );
 };
 
+subtest "non-strict: a '\"' that starts no quoted string is not retried" => sub {
+  local $Email::MIME::ContentType::STRICT_PARAMS = 0;
+  local $SIG{__WARN__} = sub {};
+
+  runs_in_linear_time(
+    sub { parse_content_type("text/plain; a=" . (q{"\\} x $_[0])) },
+    10_000,
+    "one value of many escaped quotes",
+  );
+
+  runs_in_linear_time(
+    sub { parse_content_type("text/plain" . join "", map {; q{; a=\\"} } 1 .. $_[0]) },
+    4_000,
+    "many parameters, each with an escaped quote",
+  );
+};
+
 done_testing;
