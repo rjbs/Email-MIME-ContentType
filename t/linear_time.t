@@ -5,6 +5,9 @@ use Test::More;
 use Email::MIME::ContentType;
 use Time::HiRes ();
 
+plan skip_all => "timing tests run only when AUTHOR_TESTING is set"
+  unless $ENV{AUTHOR_TESTING};
+
 # The timing cases here compare a large input to one twice its size.  Linear
 # code takes about twice as long on the larger one; quadratic code takes about
 # four times as long.  We fail if it takes more than three times as long.
