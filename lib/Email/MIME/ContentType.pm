@@ -328,6 +328,16 @@ sub _clean_comments {
   return $ret;
 }
 
+# The name that two spellings of the same parameter share: an RFC 2231
+# section number without leading zeros, and no "*" after it.
+sub _canonical_attribute {
+  my ($attribute) = @_;
+  return $attribute unless $attribute =~ m/^(.*)\*([0-9]+)\*?$/;
+  my ($attr, $sec) = ($1, $2);
+  $sec =~ s/\A0+(?=.)//;
+  return "$attr*$sec";
+}
+
 sub _process_rfc2231 {
   my ($attribs) = @_;
   my %cont;
@@ -338,9 +348,14 @@ sub _process_rfc2231 {
   carp "Both plain and RFC 2231 'boundary' parameters; using the RFC 2231 one"
     if exists $attribs->{boundary} and grep { /\Aboundary\*/ } keys %$attribs;
 
+  # ...and likewise for a single extended boundary* and boundary* sections.
+  carp "Both 'boundary*' and RFC 2231 'boundary' sections"
+    if exists $attribs->{'boundary*'} and grep { /\Aboundary\*[0-9]/ } keys %$attribs;
+
   foreach (keys %{$attribs}) {
     next unless $_ =~ m/^(.*)\*([0-9]+)\*?$/;
     my ($attr, $sec) = ($1, $2);
+    $sec =~ s/\A0+(?=.)//;
     $cont{$attr}->{$sec} = $attribs->{$_};
     $encoded{$attr} = 1 if $_ =~ m/\*$/;
     delete $attribs->{$_};
@@ -349,7 +364,11 @@ sub _process_rfc2231 {
   foreach (keys %cont) {
     my $key = $_;
     $key .= '*' if $encoded{$_};
-    $attribs->{$key} = join '', @{$cont{$_}}{sort { $a <=> $b } keys %{$cont{$_}}};
+    # Compare section numbers as strings, by length first: they have no
+    # leading zeros, and a numeric sort would make very long ones equal.
+    $attribs->{$key} = join '', @{$cont{$_}}{
+      sort { length $a <=> length $b or $a cmp $b } keys %{$cont{$_}}
+    };
   }
 
   foreach (keys %{$attribs}) {
@@ -384,6 +403,7 @@ sub _parse_attributes {
   substr($_, 0, 0, '; ') if length $_ and $_ !~ /^;/;
   pos($_) = 0;
   my $attribs = {};
+  my %spelling;
   my $no_quoted_string_before = 0;
 
   while (pos($_) < length $_) {
@@ -429,8 +449,18 @@ sub _parse_attributes {
     # last, and some others use the first, so they split the message into
     # different parts.  Until we decide what to do about that, we warn.
     # (CVE-2026-120618)
-    carp "Duplicate '$attribute' parameter; using the last one"
-      if exists $attribs->{$attribute} and $attribute =~ /\Aboundary(?:\*|\z)/;
+    #
+    # An RFC 2231 section can be spelled more than one way: foo*1, foo*01 and
+    # foo*1* are all section 1 of foo.  Two spellings of one section would
+    # both reach _process_rfc2231, which would pick between them in hash
+    # order, so we keep only the last, as for a repeated parameter.
+    my $name = _canonical_attribute($attribute);
+    if (defined(my $earlier = $spelling{$name})) {
+      carp "Duplicate '$attribute' parameter; using the last one"
+        if $name =~ /\Aboundary(?:\*|\z)/;
+      delete $attribs->{$earlier};
+    }
+    $spelling{$name} = $attribute;
 
     $attribs->{$attribute} = $value;
     _skip_comments();

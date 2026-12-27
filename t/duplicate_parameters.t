@@ -66,6 +66,43 @@ subtest "CVE-2026-120618: duplicate boundary parameters warn" => sub {
     [],
     "an ordinary continued boundary doesn't warn",
   );
+
+  # Spellings of one RFC 2231 section count as duplicates, and the last one
+  # is used, whatever the hash order.
+  boundary_and_warnings_are(
+    'multipart/mixed; boundary*0=A; boundary*00=B',
+    'B',
+    [ qr/Duplicate 'boundary\*00' parameter/ ],
+    "boundary section with a leading zero",
+  );
+
+  boundary_and_warnings_are(
+    q{multipart/mixed; boundary*0=A; boundary*0*=us-ascii''B},
+    'B',
+    [ qr/Duplicate 'boundary\*0\*' parameter/ ],
+    "boundary section plain, then extended",
+  );
+
+  boundary_and_warnings_are(
+    q{multipart/mixed; boundary*0*=us-ascii''B; boundary*0=A},
+    'A',
+    [ qr/Duplicate 'boundary\*0' parameter/ ],
+    "boundary section extended, then plain",
+  );
+
+  boundary_and_warnings_are(
+    q{multipart/mixed; boundary*=us-ascii''A; boundary*0*=us-ascii''B},
+    'B',
+    [ qr/Both 'boundary\*' and RFC 2231 'boundary' sections/ ],
+    "extended boundary and boundary sections",
+  );
+
+  boundary_and_warnings_are(
+    'multipart/mixed; boundary=A; name*0=x; name*00=y',
+    'A',
+    [],
+    "other duplicate section spellings don't warn",
+  );
 };
 
 done_testing;
