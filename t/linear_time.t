@@ -64,4 +64,24 @@ subtest "CVE-2026-120617: parsing parameters is linear in their number" => sub {
   );
 };
 
+subtest "removing comments is linear in their number" => sub {
+  runs_in_linear_time(
+    sub { parse_content_type(("() " x $_[0]) . "text/plain") },
+    40_000,
+    "many comments before a Content-Type",
+  );
+
+  runs_in_linear_time(
+    sub { parse_content_type("text/plain " . ("() " x $_[0])) },
+    40_000,
+    "many comments after a Content-Type",
+  );
+
+  runs_in_linear_time(
+    sub { parse_content_disposition(("() " x $_[0]) . "inline") },
+    40_000,
+    "many comments before a Content-Disposition",
+  );
+};
+
 done_testing;

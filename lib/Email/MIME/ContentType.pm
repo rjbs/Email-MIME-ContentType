@@ -318,25 +318,13 @@ sub _unfold_lines {
   $_[0] =~ s/(?:\r\n|[\r\n])(?=[ \t])//g;
 }
 
+# Remove the whitespace and comments at the start of $_[0], and return true
+# if there was any whitespace.
 sub _clean_comments {
-  my $ret = ($_[0] =~ s/^\s+//);
-  while (length $_[0]) {
-    last unless $_[0] =~ s/^\(//;
-    my $level = 1;
-    while (length $_[0]) {
-      my $ch = substr $_[0], 0, 1, '';
-      if ($ch eq '(') {
-        $level++;
-      } elsif ($ch eq ')') {
-        $level--;
-        last if $level == 0;
-      } elsif ($ch eq '\\') {
-        substr $_[0], 0, 1, '';
-      }
-    }
-    carp "Unbalanced comment" if $level != 0 and $STRICT_PARAMS;
-    $ret |= ($_[0] =~ s/^\s+//);
-  }
+  local $_ = $_[0];
+  pos($_) = 0;
+  my $ret = _skip_comments();
+  substr($_[0], 0, pos($_), '') if pos($_);
   return $ret;
 }
 
