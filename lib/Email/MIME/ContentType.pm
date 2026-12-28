@@ -356,7 +356,7 @@ sub _process_rfc2231 {
     next unless $_ =~ m/^(.*)\*([0-9]+)\*?$/;
     my ($attr, $sec) = ($1, $2);
     $sec =~ s/\A0+(?=.)//;
-    $cont{$attr}->{$sec} = $attribs->{$_};
+    $cont{$attr}->{$sec} = $attribs->{$_} // '';
     $encoded{$attr} = 1 if $_ =~ m/\*$/;
     delete $attribs->{$_};
   }
