@@ -343,10 +343,23 @@ sub _process_rfc2231 {
   my %cont;
   my %encoded;
 
+  # An empty extended value, like "filename*=", says nothing, so it doesn't
+  # replace a plain value.
+  delete @$attribs{
+    grep { /\*\z/ and !/\*[0-9]+\*\z/ and !length($attribs->{$_} // '') }
+    keys %$attribs
+  };
+
+  # A name with "**", like "boundary**", isn't RFC 2231.  Taking one "*" off
+  # it would make it collide with the name it looks like, so we leave it
+  # alone.
+  carp "Malformed RFC 2231 'boundary' parameter name; ignoring it"
+    if grep { /\Aboundary\*\*/ } keys %$attribs;
+
   # As with a repeated parameter, readers differ on which of a plain and an
   # RFC 2231 boundary to use, so we warn.  (CVE-2026-120618)
   carp "Both plain and RFC 2231 'boundary' parameters; using the RFC 2231 one"
-    if exists $attribs->{boundary} and grep { /\Aboundary\*/ } keys %$attribs;
+    if exists $attribs->{boundary} and grep { /\Aboundary\*(?!\*)/ } keys %$attribs;
 
   # ...and likewise for a single extended boundary* and boundary* sections.
   carp "Both 'boundary*' and RFC 2231 'boundary' sections"
@@ -355,6 +368,7 @@ sub _process_rfc2231 {
   foreach (keys %{$attribs}) {
     next unless $_ =~ m/^(.*)\*([0-9]+)\*?$/;
     my ($attr, $sec) = ($1, $2);
+    next if $attr =~ /\*\z/;
     $sec =~ s/\A0+(?=.)//;
     $cont{$attr}->{$sec} = $attribs->{$_} // '';
     $encoded{$attr} = 1 if $_ =~ m/\*$/;
@@ -374,8 +388,18 @@ sub _process_rfc2231 {
   foreach (keys %{$attribs}) {
     next unless $_ =~ m/^(.*)\*$/;
     my $key = $1;
-    next unless defined $attribs->{$_} and $attribs->{$_} =~ m/^$re_exvalue$/;
-    my ($charset, $value) = ($1, $2);
+    next if $key =~ /\*\z/;
+    my ($charset, $value) = ('', $attribs->{$_} // '');
+
+    # An extended value must start with charset'language', but when it
+    # doesn't, we take it as it is, after decoding %XX, as Python's email
+    # package does.  Readers may still differ on such a boundary, so we warn.
+    if ($value =~ m/^$re_exvalue$/) {
+      ($charset, $value) = ($1, $2);
+    } elsif ($key eq 'boundary') {
+      carp "Extended 'boundary' parameter has no charset; using it as it is";
+    }
+
     $value =~ s/%([0-9A-Fa-f]{2})/pack('C', hex($1))/eg;
     if (length $charset) {
       my $enc = find_mime_encoding($charset);

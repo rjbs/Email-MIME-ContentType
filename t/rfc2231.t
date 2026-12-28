@@ -40,4 +40,66 @@ attributes_and_warnings_are(
   "an empty section between others",
 );
 
+# An extended value should start with charset'language', but when it
+# doesn't, we take it as it is, after decoding %XX, as Python's email
+# package does.  For a boundary, readers may differ, so we warn.
+attributes_and_warnings_are(
+  'attachment; filename*=a%41b',
+  { filename => 'aAb' },
+  [],
+  "an extended value with no charset",
+);
+
+attributes_and_warnings_are(
+  'attachment; filename*0*=a%41; filename*1*=b',
+  { filename => 'aAb' },
+  [],
+  "extended sections with no charset",
+);
+
+attributes_and_warnings_are(
+  'attachment; boundary*0*=b',
+  { boundary => 'b' },
+  [ qr/'boundary' parameter has no charset/ ],
+  "an extended boundary with no charset",
+);
+
+# An empty extended value doesn't replace a plain one.
+attributes_and_warnings_are(
+  'attachment; filename="report.pdf"; filename*=',
+  { filename => 'report.pdf' },
+  [],
+  "an empty extended value after a plain one",
+);
+
+attributes_and_warnings_are(
+  'attachment; boundary=X; boundary*=',
+  { boundary => 'X' },
+  [],
+  "an empty extended boundary after a plain one",
+);
+
+# A name with "**" is left alone, rather than taken for the name it looks
+# like, and for a boundary we warn.
+attributes_and_warnings_are(
+  q{attachment; boundary*=us-ascii''A; boundary**=B},
+  { boundary => 'A', 'boundary**' => 'B' },
+  [ qr/Malformed RFC 2231 'boundary' parameter name/ ],
+  "boundary** beside boundary*",
+);
+
+attributes_and_warnings_are(
+  q{attachment; boundary**=B; boundary*=us-ascii''A},
+  { boundary => 'A', 'boundary**' => 'B' },
+  [ qr/Malformed RFC 2231 'boundary' parameter name/ ],
+  "boundary** before boundary*",
+);
+
+attributes_and_warnings_are(
+  q{attachment; boundary*0*=us-ascii''A; boundary**0=B},
+  { boundary => 'A', 'boundary**0' => 'B' },
+  [ qr/Malformed RFC 2231 'boundary' parameter name/ ],
+  "boundary**0 beside boundary*0*",
+);
+
 done_testing;
