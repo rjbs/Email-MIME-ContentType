@@ -1,6 +1,8 @@
 Revision history for Perl extension Email::MIME::ContentType
 
 {{$NEXT}}
+
+1.030     2026-12-27 20:22:53-05:00 America/New_York
         - This release fixes more problems in parsing, found by Hank
           Leininger, with patches; thanks!
         - removing comments from a header no longer takes time quadratic in
