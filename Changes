@@ -1,6 +1,8 @@
 Revision history for Perl extension Email::MIME::ContentType
 
 {{$NEXT}}
+        - an extended parameter value made of many single quotes no longer
+          takes quadratic time to parse (GH#17)
 
 1.030     2026-12-27 20:22:53-05:00 America/New_York
         - This release fixes more problems in parsing, found by Hank

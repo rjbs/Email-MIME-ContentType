@@ -93,7 +93,14 @@ my $re_qtext_non_strict = qr/[\x80-\xFF]|$re_qtext/;
 my $re_quoted_pair_non_strict = qr/\\[\x00-\xFF]/;
 my $re_quoted_string_non_strict = qr/"((?:[ \t]*(?:$re_qtext_non_strict|$re_quoted_pair_non_strict))*[ \t]*)"/;
 
-my $re_charset = qr/[!"#\$%&'+\-0-9A-Z\\\^_`a-z\{\|\}~]+/;
+# 2026-12-31 Joy Ziteng https://github.com/rjbs/Email-MIME-ContentType
+# GH#17: the quote was in this class, and $re_exvalue is anchored with ^...$,
+# so a value of many quotes made the engine re-try the optional group at
+# every position — quadratic. A charset is an RFC 2045 token and a token
+# never contains a quote, so dropping it changes no accepted input while
+# making the match linear (a quote in the value now fails the optional
+# group immediately instead of being absorbed and re-tried).
+my $re_charset = qr/[!"#\$%&+\-0-9A-Z\\\^_`a-z\{\|\}~]+/;
 my $re_language = qr/[A-Za-z]{1,8}(?:-[0-9A-Za-z]{1,8})*/;
 my $re_exvalue = qr/($re_charset)?'(?:$re_language)?'(.*)/;
 

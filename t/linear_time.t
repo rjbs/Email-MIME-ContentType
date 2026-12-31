@@ -101,4 +101,37 @@ subtest "non-strict: a '\"' that starts no quoted string is not retried" => sub 
   );
 };
 
+
+subtest "GH#17: an extended value with many quotes is not re-tried" => sub {
+  runs_in_linear_time(
+    sub {
+      parse_content_disposition(
+        q{attachment; f*="} . ("'" x $_[0]) . qq{\\\nx"}
+      );
+    },
+    10_000,
+    "many single quotes in an extended parameter value",
+  );
+};
+
+# GH#18 is *not* fixed here. The measurement below passes at this size and fails
+# at twice it, which is what a still-superlinear parse looks like: the cost is
+# per token and grows with the header. Left as a TODO so the gap stays visible
+# rather than being hidden by a size that happens to pass.
+subtest "GH#18: non-strict values with many comments are linear" => sub {
+  local $Email::MIME::ContentType::STRICT_PARAMS = 0;
+  local $SIG{__WARN__} = sub {};
+
+  TODO: {
+    local $TODO = "GH#18 — still superlinear at larger sizes";
+    runs_in_linear_time(
+      sub {
+        parse_content_type("text/plain; a=x" . (" (c) y" x $_[0]));
+      },
+      40_000,
+      "many comments between the words of a parameter value",
+    );
+  }
+};
+
 done_testing;
